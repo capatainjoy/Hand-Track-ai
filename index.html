@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Hand Gesture CV Controller</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0a0a0c;
+      color: #e2e2e7;
+      padding: 24px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    h1 { 
+      font-size: 24px; 
+      font-weight: 600; 
+      letter-spacing: -0.02em;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    
+    h1::before {
+      content: '🖐️';
+      font-size: 28px;
+    }
+
+    #status-bar {
+      display: flex; 
+      align-items: center; 
+      gap: 12px;
+      padding: 12px 20px;
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    #status-dot { 
+      width: 10px; 
+      height: 10px; 
+      border-radius: 50%; 
+      background: #3a3a3c; 
+      flex-shrink: 0;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    #status-text { 
+      font-size: 14px; 
+      color: #a1a1aa; 
+      font-weight: 400;
+    }
+
+    #gesture-badge {
+      margin-left: auto;
+      font-size: 11px; 
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 100px;
+      background: rgba(255, 255, 255, 0.05); 
+      border: 1px solid rgba(255, 255, 255, 0.1); 
+      color: #71717a;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .controls { 
+      display: flex; 
+      gap: 12px; 
+      flex-wrap: wrap; 
+      align-items: center; 
+    }
+
+    button {
+      padding: 10px 20px; 
+      font-size: 14px; 
+      font-weight: 500;
+      cursor: pointer;
+      background: #fff; 
+      color: #000;
+      border: none; 
+      border-radius: 10px;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button:hover { 
+      background: #e4e4e7;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(255, 255, 255, 0.1);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    #btn-stop {
+      background: rgba(239, 68, 68, 0.1);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    #btn-stop:hover {
+      background: rgba(239, 68, 68, 0.2);
+    }
+
+    .legend { 
+      display: flex; 
+      gap: 8px; 
+      margin-left: auto; 
+      flex-wrap: wrap; 
+    }
+
+    .badge {
+      font-size: 12px; 
+      font-weight: 500;
+      padding: 6px 14px; 
+      border-radius: 100px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge-blue  { background: rgba(59, 130, 246, 0.1); color: #60a5fa; border-color: rgba(59, 130, 246, 0.2); }
+    .badge-green { background: rgba(34, 197, 94, 0.1); color: #4ade80; border-color: rgba(34, 197, 94, 0.2); }
+    .badge-amber { background: rgba(245, 158, 11, 0.1); color: #fbbf24; border-color: rgba(245, 158, 11, 0.2); }
+
+    .grid { 
+      display: grid; 
+      grid-template-columns: 1fr 1fr; 
+      gap: 20px; 
+      flex-grow: 1;
+    }
+
+    /* Camera panel */
+    .cam-panel {
+      position: relative; 
+      border-radius: 20px; 
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08); 
+      background: #000; 
+      aspect-ratio: 4/3;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    #video {
+      width: 100%; height: 100%; object-fit: cover;
+      transform: scaleX(-1); display: none;
+    }
+
+    #cam-canvas {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%; transform: scaleX(-1);
+    }
+
+    #cam-placeholder {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 12px;
+      background: radial-gradient(circle at center, #1a1a1f 0%, #000 100%);
+    }
+
+    #cam-placeholder span { font-size: 48px; filter: drop-shadow(0 0 10px rgba(255,255,255,0.2)); }
+    #cam-placeholder p { color: #52525b; font-size: 14px; font-weight: 500; }
+
+    /* Desktop panel */
+    #desktop {
+      position: relative; border-radius: 20px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08); 
+      aspect-ratio: 4/3;
+      background: linear-gradient(135deg, #09090b 0%, #17171e 100%);
+      cursor: none;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    #taskbar {
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 28px; 
+      background: rgba(0,0,0,0.4);
+      backdrop-filter: blur(8px);
+      display: flex; align-items: center; padding: 0 16px;
+      z-index: 10;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    
+    #taskbar span { font-size: 11px; color: rgba(255,255,255,0.4); font-weight: 500; letter-spacing: 0.02em; }
+
+    .desktop-icon {
+      position: absolute; 
+      text-align: center;
+      cursor: pointer; 
+      user-select: none; 
+      z-index: 5;
+      padding: 12px;
+      border-radius: 12px;
+      transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      width: 80px;
+    }
+    
+    .desktop-icon:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .desktop-icon .icon-emoji { 
+      font-size: 32px; 
+      display: block; 
+      margin-bottom: 6px;
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3));
+    }
+
+    .desktop-icon .icon-label {
+      font-size: 11px; 
+      color: #fff; 
+      font-weight: 500;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    }
+
+    #cursor {
+      position: absolute;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(255,255,255,0.2); 
+      border: 2px solid #fff;
+      backdrop-filter: blur(4px);
+      pointer-events: none; z-index: 20;
+      transform: translate(-50%, -50%);
+      display: none;
+      transition: background 0.15s, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      left: 50%; top: 50%;
+      box-shadow: 0 0 20px rgba(255,255,255,0.3);
+    }
+
+    #open-notification {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.95); 
+      color: #000;
+      font-size: 13px; 
+      font-weight: 600;
+      padding: 10px 20px; 
+      border-radius: 12px;
+      display: none; 
+      z-index: 30; 
+      white-space: nowrap;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      animation: slideUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    
+    @keyframes slideUp {
+      from { transform: translate(-50%, 20px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+
+    /* Stats */
+    .stats { 
+      display: grid; 
+      grid-template-columns: repeat(3, 1fr); 
+      gap: 12px; 
+    }
+
+    .stat-card {
+      background: rgba(255,255,255,0.03); 
+      border-radius: 14px; 
+      padding: 14px 18px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .stat-label { font-size: 11px; color: #71717a; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .stat-value { font-size: 16px; font-weight: 500; color: #e4e4e7; }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+      body { padding: 16px; }
+      .legend { margin-left: 0; width: 100%; margin-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>Hand Gesture CV Controller</h1>
+
+<div id="status-bar">
+  <div id="status-dot"></div>
+  <span id="status-text">Grant camera permission to begin</span>
+  <span id="gesture-badge">No gesture</span>
+</div>
+
+<div class="controls">
+  <button id="btn-start" onclick="startCamera()">
+    <span>📸</span> Start Camera
+  </button>
+  <button id="btn-stop" onclick="stopCamera()" style="display:none;">
+    <span>⏹️</span> Stop
+  </button>
+  <div class="legend">
+    <span class="badge badge-blue">☝ Index = Move</span>
+    <span class="badge badge-green">✊ Fist = Drag</span>
+    <span class="badge badge-amber">✌ V Sign = Open</span>
+  </div>
+</div>
+
+<div class="grid">
+
+  <!-- Camera feed -->
+  <div class="cam-panel">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="cam-canvas"></canvas>
+    <div id="cam-placeholder">
+      <span>📷</span>
+      <p>Camera feed inactive</p>
+    </div>
+  </div>
+
+  <!-- Virtual Desktop -->
+  <div id="desktop">
+    <div id="taskbar"><span>WORKSPACE_A // VIRTUAL_DESKTOP</span></div>
+
+    <div class="desktop-icon" id="file-Documents" data-label="Documents" style="left:10%;top:15%;">
+      <span class="icon-emoji">📁</span>
+      <div class="icon-label">Documents</div>
+    </div>
+    <div class="desktop-icon" id="file-Photos" data-label="Photos" style="left:35%;top:15%;">
+      <span class="icon-emoji">🖼️</span>
+      <div class="icon-label">Photos</div>
+    </div>
+    <div class="desktop-icon" id="file-Music" data-label="Music" style="left:60%;top:15%;">
+      <span class="icon-emoji">🎵</span>
+      <div class="icon-label">Music</div>
+    </div>
+    <div class="desktop-icon" id="file-Videos" data-label="Videos" style="left:10%;top:45%;">
+      <span class="icon-emoji">🎬</span>
+      <div class="icon-label">Videos</div>
+    </div>
+    <div class="desktop-icon" id="file-Code" data-label="Code" style="left:35%;top:45%;">
+      <span class="icon-emoji">💻</span>
+      <div class="icon-label">Code</div>
+    </div>
+    <div class="desktop-icon" id="file-Downloads" data-label="Downloads" style="left:60%;top:45%;">
+      <span class="icon-emoji">⬇️</span>
+      <div class="icon-label">Downloads</div>
+    </div>
+
+    <div id="cursor"></div>
+    <div id="open-notification"></div>
+  </div>
+
+</div>
+
+<div class="stats">
+  <div class="stat-card">
+    <div class="stat-label">Gesture State</div>
+    <div class="stat-value" id="stat-gesture">Idle</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Target Coordinates</div>
+    <div class="stat-value" id="stat-pos">0, 0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Surface</div>
+    <div class="stat-value" id="stat-open">Desktop</div>
+  </div>
+</div>
+
+<!-- MediaPipe Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1620248257/drawing_utils.js"></script>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let mpHands, mpCamera;
+  const videoEl    = document.getElementById('video');
+  const camCanvas  = document.getElementById('cam-canvas');
+  const camCtx     = camCanvas.getContext('2d');
+  const cursorEl   = document.getElementById('cursor');
+  const desktop    = document.getElementById('desktop');
+
+  let isDragging   = false;
+  let dragTarget   = null;
+  let dragOffX     = 0,  dragOffY = 0;
+  let lastGesture  = '';
+  let smoothX      = 0.5, smoothY = 0.5;
+  const SMOOTH     = 0.2;   // Lower = smoother, higher = faster
+
+  // ── UI helpers ─────────────────────────────────────────────────────────────
+  function setStatus(text, color) {
+    document.getElementById('status-dot').style.background = color || '#3a3a3c';
+    document.getElementById('status-dot').style.color = color || '#3a3a3c';
+    document.getElementById('status-text').textContent = text;
+  }
+
+  function setGestureBadge(label, bgColor) {
+    const b = document.getElementById('gesture-badge');
+    b.textContent = label;
+    b.style.background = bgColor ? bgColor + '1A' : 'rgba(255,255,255,0.05)';
+    b.style.color      = bgColor || '#71717a';
+    b.style.borderColor = bgColor ? bgColor + '33' : 'rgba(255,255,255,0.1)';
+    document.getElementById('stat-gesture').textContent = label;
+  }
+
+  // ── Camera ─────────────────────────────────────────────────────────────────
+  function startCamera() {
+    document.getElementById('btn-start').style.display = 'none';
+    document.getElementById('btn-stop').style.display  = '';
+    setStatus('Initializing MediaPipe AI...', '#fbbf24');
+
+    mpHands = new Hands({
+      locateFile: f =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${f}`
+    });
+    mpHands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence:  0.5
+    });
+    mpHands.onResults(onResults);
+
+    mpCamera = new Camera(videoEl, {
+      onFrame: async () => { await mpHands.send({ image: videoEl }); },
+      width: 640, height: 480
+    });
+    mpCamera.start()
+      .then(() => {
+        videoEl.style.display = 'block';
+        document.getElementById('cam-placeholder').style.display = 'none';
+        setStatus('System ready — calibrating...', '#4ade80');
+      })
+      .catch(e => {
+        setStatus('Access denied: ' + e.message, '#ef4444');
+        document.getElementById('btn-start').style.display = '';
+        document.getElementById('btn-stop').style.display  = 'none';
+      });
+  }
+
+  function stopCamera() {
+    if (mpCamera) mpCamera.stop();
+    videoEl.style.display = 'none';
+    document.getElementById('cam-placeholder').style.display = 'flex';
+    document.getElementById('btn-start').style.display = '';
+    document.getElementById('btn-stop').style.display  = 'none';
+    cursorEl.style.display = 'none';
+    setStatus('System offline', '#71717a');
+    setGestureBadge('Standby');
+  }
+
+  // ── MediaPipe result handler ───────────────────────────────────────────────
+  function onResults(results) {
+    camCanvas.width  = videoEl.videoWidth  || 640;
+    camCanvas.height = videoEl.videoHeight || 480;
+    camCtx.clearRect(0, 0, camCanvas.width, camCanvas.height);
+
+    if (!results.multiHandLandmarks?.length) {
+      cursorEl.style.display = 'none';
+      setGestureBadge('No hand detected', '#71717a');
+      lastGesture = '';
+      if (isDragging) endDrag();
+      return;
+    }
+
+    const lm = results.multiHandLandmarks[0];
+    drawHandSkeleton(lm);
+    const gesture = detectGesture(lm);
+    updateDesktop(lm, gesture);
+    
+    if (statusText.textContent.includes('calibrating')) {
+        setStatus('Tracking active', '#4ade80');
+    }
+  }
+
+  const statusText = document.getElementById('status-text');
+
+  // ── Draw hand skeleton on camera canvas ───────────────────────────────────
+  function drawHandSkeleton(lm) {
+    const w = camCanvas.width, h = camCanvas.height;
+    const connections = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+    
+    camCtx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    camCtx.lineWidth   = 2;
+    connections.forEach(([a, b]) => {
+      camCtx.beginPath();
+      camCtx.moveTo(lm[a].x * w, lm[a].y * h);
+      camCtx.lineTo(lm[b].x * w, lm[b].y * h);
+      camCtx.stroke();
+    });
+    
+    lm.forEach((p, i) => {
+      camCtx.beginPath();
+      camCtx.arc(p.x * w, p.y * h, i === 8 ? 6 : 3, 0, Math.PI * 2);
+      camCtx.fillStyle = i === 8 ? '#fff' : 'rgba(255, 255, 255, 0.8)';
+      camCtx.fill();
+      if (i === 8) {
+          camCtx.strokeStyle = '#fff';
+          camCtx.lineWidth = 1;
+          camCtx.stroke();
+      }
+    });
+  }
+
+  // ── Gesture detection ─────────────────────────────────────────────────────
+  function detectGesture(lm) {
+    function isExtended(tip, dip, pip) {
+      return lm[tip].y < lm[dip].y && lm[dip].y < lm[pip].y;
+    }
+
+    const thumbOut  = Math.abs(lm[4].x - lm[2].x) > 0.1;
+    const indexOut  = isExtended(8,  7,  6);
+    const middleOut = isExtended(12, 11, 10);
+    const ringOut   = isExtended(16, 15, 14);
+    const pinkyOut  = isExtended(20, 19, 18);
+
+    const extCount = [indexOut, middleOut, ringOut, pinkyOut].filter(Boolean).length;
+
+    if (extCount === 0)                         return 'fist';
+    if (indexOut && middleOut && !ringOut && !pinkyOut) return 'two_fingers';
+    if (indexOut && !middleOut && !ringOut && !pinkyOut) return 'point';
+    if (extCount >= 3)                          return 'open';
+    return 'other';
+  }
+
+  // ── Desktop interaction ───────────────────────────────────────────────────
+  function updateDesktop(lm, gesture) {
+    smoothX += (lm[8].x - smoothX) * SMOOTH;
+    smoothY += (lm[8].y - smoothY) * SMOOTH;
+
+    const dRect = desktop.getBoundingClientRect();
+    const dx = (1 - smoothX) * dRect.width;
+    const dy =      smoothY  * dRect.height;
+
+    cursorEl.style.display = 'block';
+    cursorEl.style.left    = dx + 'px';
+    cursorEl.style.top     = dy + 'px';
+    document.getElementById('stat-pos').textContent =
+      `${Math.round(dx)}px, ${Math.round(dy)}px`;
+
+    if (gesture === 'point') {
+      setGestureBadge('☝ Navigation', '#3b82f6');
+      cursorEl.style.background = 'rgba(255,255,255,0.2)';
+      cursorEl.style.transform  = 'translate(-50%,-50%) scale(1)';
+      if (isDragging) endDrag();
+
+    } else if (gesture === 'fist') {
+      setGestureBadge('✊ Manipulation', '#f59e0b');
+      cursorEl.style.background = 'rgba(245, 158, 11, 0.4)';
+      cursorEl.style.transform  = 'translate(-50%,-50%) scale(1.4)';
+      if (!isDragging) startDrag(dx, dy);
+      else             doDrag(dx, dy);
+
+    } else if (gesture === 'two_fingers') {
+      setGestureBadge('✌ Activation', '#22c55e');
+      cursorEl.style.background = 'rgba(34, 197, 94, 0.4)';
+      cursorEl.style.transform  = 'translate(-50%,-50%) scale(1.2)';
+      if (isDragging) endDrag();
+      if (lastGesture !== 'two_fingers') triggerOpen(dx, dy);
+
+    } else if (gesture === 'open') {
+      setGestureBadge('🖐 Neutral', '#8b5cf6');
+      cursorEl.style.background = 'rgba(139, 92, 246, 0.2)';
+      if (isDragging) endDrag();
+
+    } else {
+      setGestureBadge('Tracking...', '');
+      cursorEl.style.background = 'rgba(255,255,255,0.1)';
+      if (isDragging) endDrag();
+    }
+
+    lastGesture = gesture;
+  }
+
+  function getIconAt(x, y, threshold = 60) {
+    let best = null, bestDist = threshold;
+    document.querySelectorAll('.desktop-icon').forEach(icon => {
+      const r     = icon.getBoundingClientRect();
+      const dRect = desktop.getBoundingClientRect();
+      const cx    = r.left - dRect.left + r.width  / 2;
+      const cy    = r.top  - dRect.top  + r.height / 2;
+      const d     = Math.hypot(x - cx, y - cy);
+      if (d < bestDist) { best = icon; bestDist = d; }
+    });
+    return best;
+  }
+
+  function startDrag(x, y) {
+    const icon = getIconAt(x, y);
+    if (!icon) return;
+    isDragging = true;
+    dragTarget = icon;
+    const r     = icon.getBoundingClientRect();
+    const dRect = desktop.getBoundingClientRect();
+    dragOffX = x - (r.left - dRect.left + r.width  / 2);
+    dragOffY = y - (r.top  - dRect.top  + r.height / 2);
+    icon.style.zIndex    = '15';
+    icon.style.background = 'rgba(255, 255, 255, 0.1)';
+    icon.style.transform = 'scale(1.1)';
+  }
+
+  function doDrag(x, y) {
+    if (!dragTarget) return;
+    const dRect = desktop.getBoundingClientRect();
+    const nx = ((x - dragOffX) / dRect.width  * 100);
+    const ny = ((y - dragOffY) / dRect.height * 100);
+    dragTarget.style.left = Math.max(5,  Math.min(90, nx)) + '%';
+    dragTarget.style.top  = Math.max(10, Math.min(85, ny)) + '%';
+  }
+
+  function endDrag() {
+    if (dragTarget) {
+      dragTarget.style.zIndex    = '5';
+      dragTarget.style.background = '';
+      dragTarget.style.transform = '';
+      dragTarget = null;
+    }
+    isDragging = false;
+  }
+
+  function triggerOpen(x, y) {
+    const icon = getIconAt(x, y);
+    if (!icon) return;
+    const label  = icon.dataset.label;
+    const notif  = document.getElementById('open-notification');
+    notif.textContent   = `Opening ${label}...`;
+    notif.style.display = 'block';
+    icon.style.transform = 'scale(1.2) translateY(-4px)';
+    document.getElementById('stat-open').textContent = label;
+    setTimeout(() => {
+      icon.style.transform = '';
+      notif.style.display  = 'none';
+      document.getElementById('stat-open').textContent = 'Desktop';
+    }, 2000);
+  }
+</script>
+
+</body>
+</html>
